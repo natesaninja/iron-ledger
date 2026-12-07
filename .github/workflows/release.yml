@@ -1,0 +1,92 @@
+# Publish a GitHub Release for APP_VERSION in js/app.js.
+# On every push to main, read that version. If tag v<version> already
+# exists, exit successfully and do not publish another release.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read app version
+        id: version
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^const APP_VERSION = "\([^"]*\)";[[:space:]]*$/\1/p' js/app.js | head -n 1)"
+          if [ -z "${version}" ]; then
+            echo "Could not read APP_VERSION from js/app.js" >&2
+            exit 1
+          fi
+          if ! printf '%s\n' "${version}" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?$'; then
+            echo "APP_VERSION '${version}' is not a dotted numeric version" >&2
+            exit 1
+          fi
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          echo "tag=v${version}" >> "${GITHUB_OUTPUT}"
+          echo "App version ${version} (tag v${version})"
+
+      - name: Publish release when the tag is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp)"
+          set +e
+          gh api \
+            --method GET \
+            -H "Accept: application/vnd.github+json" \
+            --include \
+            "/repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" >"${tmp}" 2>/dev/null
+          set -e
+          http_code="$(awk 'toupper($1) ~ /^HTTP/ { code=$2 } END { gsub(/\r/, "", code); print code }' "${tmp}")"
+          rm -f "${tmp}"
+          case "${http_code}" in
+            200)
+              echo "Tag ${TAG} already exists. Version unchanged; not publishing a release."
+              exit 0
+              ;;
+            404)
+              ;;
+            *)
+              echo "Could not check tag ${TAG} (HTTP ${http_code:-none})." >&2
+              exit 1
+              ;;
+          esac
+
+          set +e
+          response="$(
+            gh api \
+              --method POST \
+              -H "Accept: application/vnd.github+json" \
+              "/repos/${GITHUB_REPOSITORY}/releases" \
+              -f tag_name="${TAG}" \
+              -f target_commitish="${GITHUB_SHA}" \
+              -f name="${TAG}" \
+              -F generate_release_notes=true \
+              2>&1
+          )"
+          status=$?
+          set -e
+          if [ "${status}" -ne 0 ]; then
+            if printf '%s\n' "${response}" | grep -q 'already_exists'; then
+              echo "Tag or release ${TAG} already exists. Nothing to publish."
+              exit 0
+            fi
+            printf '%s\n' "${response}" >&2
+            exit "${status}"
+          fi
+          echo "Published GitHub Release ${TAG}."
