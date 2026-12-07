@@ -57,6 +57,12 @@ npm test
 
 Use an invite code from `INVITE.md` on first load if the invite gate is on.
 
+## Releases
+
+The app version is `APP_VERSION` in `js/app.js` (currently 24.11). The header, the service-worker cache name in `sw.js`, and the Sentry release in `index.html` repeat that string.
+
+Bump the version in every PR that changes the app. A push to `main` publishes GitHub Release `v<version>` when that tag does not already exist.
+
 ## Disclaimer
 
 Educational — not medical advice.

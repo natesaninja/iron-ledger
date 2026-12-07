@@ -1,0 +1,15 @@
+# Groups automatically generated GitHub Release notes.
+# The "*" label is the catch-all and must stay last.
+changelog:
+  categories:
+    - title: Features
+      labels:
+        - enhancement
+        - feature
+    - title: Fixes
+      labels:
+        - bug
+        - fix
+    - title: Other
+      labels:
+        - "*"
