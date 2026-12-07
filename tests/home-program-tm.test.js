@@ -33,8 +33,11 @@ describe("home-gym library", () => {
 
 describe("suggestTrainingMaxes", () => {
   it("estimates bench TM from logged hard sets", () => {
+    const day = new Date();
+    day.setDate(day.getDate() - 7);
+    const key = day.toISOString().slice(0, 10);
     const logs = {
-      "2026-08-01": {
+      [key]: {
         exercises: {
           bb_bench: {
             sets: [
